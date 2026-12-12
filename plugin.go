@@ -45,7 +45,7 @@ func (p *Plugin) Init(cfg Configurer) error {
 		}
 	}
 
-	// EncodingPreference breaks ties. It leaves unlisted encodings enabled.
+	// EncodingPreference sets the order for equal weights. It leaves unlisted encodings enabled.
 	wrapper, err := gzhttp.NewWrapper(
 		gzhttp.EncodingPreference(order...),
 		gzhttp.EnableZstd(slices.Contains(order, gzhttp.EncodingZstd)),
@@ -53,7 +53,7 @@ func (p *Plugin) Init(cfg Configurer) error {
 		gzhttp.BrotliImplementation(br),
 		gzhttp.BrotliCompressionLevel(brotliQuality),
 		gzhttp.AcceptWildcards(true),
-		gzhttp.SuffixETag("-gzip"), // gzhttp replaces gzip with the selected encoding.
+		gzhttp.DropETag(),
 	)
 	if err != nil {
 		return err
@@ -106,7 +106,7 @@ func (p *Plugin) Middleware(next http.Handler) http.Handler {
 			r = r.WithContext(ctx)
 			span.End()
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(preserveDigests(w), r)
 	}))
 }
 

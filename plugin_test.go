@@ -55,6 +55,8 @@ func TestNegotiation(t *testing.T) {
 		{"default_order", nil, "gzip, br, zstd", "zstd"},
 		{"brotli_before_gzip", nil, "gzip, br", "br"},
 		{"quality_before_order", nil, "gzip;q=1, br;q=0.5, zstd;q=0.1", "gzip"},
+		{"first_quality_per_name", nil, "gzip;q=0.2, br;q=0.5, gzip;q=1", "br"},
+		{"first_refusal_per_name", nil, "br;q=0, br;q=1", ""},
 		{"lowest_positive_quality", nil, "br;q=0.001, zstd;q=0", "br"},
 		{"custom_order", testConfig{"gzip", "zstd", "br"}, "br, zstd, gzip", "gzip"},
 		{"custom_order_lower_quality", testConfig{"gzip", "br"}, "gzip;q=0.4, br", "br"},
@@ -78,6 +80,7 @@ func TestNegotiation(t *testing.T) {
 			body := strings.Repeat(tc.name+"\n", 256)
 			h := p.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Add("Vary", "Origin")
+				w.Header().Set("Accept-Ranges", "bytes")
 				w.Header().Set("ETag", `"source"`)
 				w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 				w.WriteHeader(http.StatusCreated)
@@ -98,10 +101,12 @@ func TestNegotiation(t *testing.T) {
 			require.Equal(t, tc.want, resp.Header.Get("Content-Encoding"))
 			if tc.want == "" {
 				require.Equal(t, int64(len(body)), resp.ContentLength)
+				require.Equal(t, "bytes", resp.Header.Get("Accept-Ranges"))
 				require.Equal(t, `"source"`, resp.Header.Get("ETag"))
 			} else {
 				require.Empty(t, resp.Header.Get("Content-Length"))
-				require.Equal(t, `"source-`+tc.want+`"`, resp.Header.Get("ETag"))
+				require.Empty(t, resp.Header.Get("Accept-Ranges"))
+				require.Empty(t, resp.Header.Get("ETag"))
 			}
 			require.Equal(t, body, decode(t, resp.Body, tc.want))
 		})
@@ -190,6 +195,7 @@ func TestBrotliClientDisconnect(t *testing.T) {
 }
 
 func TestResponseExclusions(t *testing.T) {
+	const digest = "sha-256=:HRgB91PM2fpXlmxG82BYXK+DM3o5Sl8jjU5OfWAFeI0=:"
 	p := new(Plugin)
 	require.NoError(t, p.Init(testConfig(nil)))
 	for _, tc := range []struct {
@@ -204,6 +210,10 @@ func TestResponseExclusions(t *testing.T) {
 		{"range", http.MethodGet, 2048, http.Header{"Content-Range": {"bytes 0-2047/4096"}}},
 		{"encoded", http.MethodGet, 2048, http.Header{"Content-Encoding": {"gzip"}}},
 		{"image", http.MethodGet, 2048, http.Header{"Content-Type": {"image/jpeg"}}},
+		{"content_digest", http.MethodGet, 2048, http.Header{"Content-Digest": {digest}}},
+		{"repr_digest", http.MethodGet, 2048, http.Header{"Repr-Digest": {digest}}},
+		{"trailer", http.MethodGet, 2048, http.Header{"Trailer": {"Server-Timing, content-digest"}}},
+		{"worker_trailer", http.MethodGet, 2048, http.Header{http.TrailerPrefix + "Repr-Digest": {digest}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Repeat("x", tc.size)
@@ -216,7 +226,10 @@ func TestResponseExclusions(t *testing.T) {
 			req.Header.Set("Accept-Encoding", "br")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			require.Equal(t, tc.headers.Get("Content-Encoding"), rec.Header().Get("Content-Encoding"))
+			resp := rec.Result()
+			defer func() { require.NoError(t, resp.Body.Close()) }()
+			require.Equal(t, tc.headers.Get("Content-Encoding"), resp.Header.Get("Content-Encoding"))
+			require.Empty(t, resp.Header.Get("No-Gzip-Compression"))
 			require.Equal(t, body, rec.Body.String())
 		})
 	}

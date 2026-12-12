@@ -17,5 +17,9 @@ while ($request = $http->waitRequest()) {
     $path = $request->getUri()->getPath();
     $http->chunkSize = $path === '/stream' ? 512 : 0;
     $body = $path === '/small' ? $line : str_repeat($line, 128);
-    $http->respond(new Response(200, ['Content-Type' => 'text/plain'], $body));
+    $headers = ['Content-Type' => 'text/plain'];
+    if ($path === '/digest') {
+        $headers['Content-Digest'] = 'sha-256=:' . base64_encode(hash('sha256', $body, true)) . ':';
+    }
+    $http->respond(new Response(200, $headers, $body));
 }
