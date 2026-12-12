@@ -214,6 +214,8 @@ func TestResponseExclusions(t *testing.T) {
 		{"repr_digest", http.MethodGet, 2048, http.Header{"Repr-Digest": {digest}}},
 		{"trailer", http.MethodGet, 2048, http.Header{"Trailer": {"Server-Timing, content-digest"}}},
 		{"worker_trailer", http.MethodGet, 2048, http.Header{http.TrailerPrefix + "Repr-Digest": {digest}}},
+		{"etag_trailer", http.MethodGet, 2048, http.Header{"Trailer": {"ETag"}}},
+		{"worker_etag_trailer", http.MethodGet, 2048, http.Header{http.TrailerPrefix + "ETag": {`"source"`}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Repeat("x", tc.size)

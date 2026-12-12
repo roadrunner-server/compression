@@ -67,6 +67,7 @@ func TestWorkerResponses(t *testing.T) {
 		{"small_flush", defaults, "/small", "gzip, br", "br", line},
 		{"stream", defaults, "/stream", "zstd;q=0.1, br", "br", body},
 		{"worker_digest", defaults, "/digest", "br", "", body},
+		{"worker_etag_trailer", defaults, "/etag", "br", "", body},
 		{"configured_order", custom, "/", "gzip, zstd, br", "br", body},
 		{"disabled_codec", custom, "/", "gzip", "", body},
 		{"unselected_middleware", "middleware: []", "/", "br", "", body},
@@ -90,9 +91,12 @@ func TestWorkerResponses(t *testing.T) {
 			got, err := io.ReadAll(src)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, string(got))
-			if tc.path == "/digest" {
+			switch tc.path {
+			case "/digest":
 				sum := sha256.Sum256(got)
 				require.Equal(t, "sha-256=:"+base64.StdEncoding.EncodeToString(sum[:])+":", resp.Header.Get("Content-Digest"))
+			case "/etag":
+				require.Equal(t, `"source"`, resp.Trailer.Get("ETag"))
 			}
 		})
 	}

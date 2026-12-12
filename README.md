@@ -31,7 +31,7 @@ This example disables gzip. If the client accepts `br` and `zstd` equally, the p
 - If the header is absent or no enabled encoding matches, the plugin passes the response through. It does not decode request bodies.
 - The normal minimum size is 1,024 bytes. RoadRunner flushes each nonempty worker payload. A flush can start compression below this limit when the worker omits `Content-Length`.
 - The plugin skips `HEAD` requests, empty bodies, partial responses, responses with `Content-Encoding`, and content types that `gzhttp` excludes.
-- The plugin preserves the worker's bytes if it sees `Content-Digest` or `Repr-Digest` in the headers or announced trailers before the first body write.
+- The plugin skips compression for `Content-Digest` and `Repr-Digest` headers. It also skips compression if the worker declares either digest or `ETag` as a trailer before the first body write.
 - The plugin adds `Vary: Accept-Encoding`. For compressed responses, it removes the original `Content-Length`, `Accept-Ranges`, and `ETag`. The compressed bytes can change when the worker changes how often it flushes.
 - Brotli uses quality 3 and a 256 KiB window. The plugin reuses encoders between responses.
 

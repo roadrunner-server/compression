@@ -106,7 +106,7 @@ func (p *Plugin) Middleware(next http.Handler) http.Handler {
 			r = r.WithContext(ctx)
 			span.End()
 		}
-		next.ServeHTTP(preserveDigests(w), r)
+		next.ServeHTTP(preserveIntegrity(w), r)
 	}))
 }
 
